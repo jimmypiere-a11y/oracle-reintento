@@ -1,0 +1,52 @@
+# Pide a Oracle Cloud el servidor gratis cada 10 minutos, sin depender de un PC encendido.
+# Secretos del repositorio: OCI_CONFIG (archivo config sin key_file), OCI_KEY (llave privada .pem), SSH_PUB (llave pública del servidor).
+name: Pedir servidor Oracle
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: oracle
+  cancel-in-progress: false
+
+jobs:
+  pedir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Preparar llaves
+        env:
+          OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
+          OCI_KEY: ${{ secrets.OCI_KEY }}
+          SSH_PUB: ${{ secrets.SSH_PUB }}
+        run: |
+          mkdir -p ~/.oci ~/.ssh
+          printf '%s\n' "$OCI_KEY" > ~/.oci/oci_api_key.pem
+          chmod 600 ~/.oci/oci_api_key.pem
+          printf '%s\nkey_file=%s\n' "$OCI_CONFIG" "$HOME/.oci/oci_api_key.pem" > ~/.oci/config
+          chmod 600 ~/.oci/config
+          printf '%s\n' "$SSH_PUB" > ~/.ssh/adopcion_oracle.pub
+      - run: npm ci --no-audit --no-fund
+      - name: Pedir el servidor (un intento)
+        env:
+          UNA_VEZ: '1'
+        run: node reintentar.mjs
+      - name: Resultado
+        if: always()
+        run: cat ESTADO.txt 2>/dev/null || true
+      # Cuando el servidor ya existe, el horario se apaga solo.
+      - name: Detener la búsqueda si ya hay servidor
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if grep -q LISTO ESTADO.txt 2>/dev/null; then gh workflow disable reintento.yml --repo "$GITHUB_REPOSITORY"; fi
