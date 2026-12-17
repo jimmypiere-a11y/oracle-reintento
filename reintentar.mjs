@@ -13,7 +13,9 @@ const NAME = 'adopcion';
 const SHAPE = 'VM.Standard.A1.Flex';
 const SIZES = [{ ocpus: 2, memoryInGBs: 12 }, { ocpus: 1, memoryInGBs: 6 }];
 // Oracle limita la frecuencia de pedidos (error 429): un solo pedido cada 2,5 minutos, alternando tamaños.
-const WAIT_SECONDS = 150;
+const WAIT_SECONDS = Number(process.env.ESPERA_SEGUNDOS ?? 150);
+// En GitHub Actions cada ejecución dura como máximo DURACION_MINUTOS y luego se lanza la siguiente.
+const DEADLINE = process.env.DURACION_MINUTOS ? Date.now() + Number(process.env.DURACION_MINUTOS) * 60_000 : Infinity;
 const LOG = join(import.meta.dirname, 'reintento.log');
 const STATUS = join(import.meta.dirname, 'ESTADO.txt');
 
@@ -161,6 +163,7 @@ async function main() {
     }
     // En GitHub Actions (UNA_VEZ=1) cada ejecución hace un solo intento; el horario lo repite.
     if (process.env.UNA_VEZ === '1') { log('Sin capacidad en este intento.'); return; }
+    if (Date.now() > DEADLINE) { log(`Fin de esta ejecución tras ${attempt} intentos; sigue la próxima.`); return; }
     if (attempt % 12 === 1) log(`Intento ${attempt}: sin capacidad todavía. Sigo probando cada ${WAIT_SECONDS} s.`);
     await sleep(WAIT_SECONDS);
   }

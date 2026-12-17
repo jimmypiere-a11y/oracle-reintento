@@ -1,10 +1,11 @@
-# Pide a Oracle Cloud el servidor gratis cada 10 minutos, sin depender de un PC encendido.
+# Pide a Oracle Cloud el servidor gratis cada 2 minutos, sin depender de un PC encendido.
+# Cada ejecución trabaja 50 minutos y al terminar lanza la siguiente; el horario de cada hora es solo un respaldo.
 # Secretos del repositorio: OCI_CONFIG (archivo config sin key_file), OCI_KEY (llave privada .pem), SSH_PUB (llave pública del servidor).
 name: Pedir servidor Oracle
 
 on:
   schedule:
-    - cron: '7-59/10 * * * *'
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 concurrency:
@@ -14,7 +15,7 @@ concurrency:
 jobs:
   pedir:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 60
     permissions:
       contents: read
       actions: write
@@ -36,9 +37,10 @@ jobs:
           chmod 600 ~/.oci/config
           printf '%s\n' "$SSH_PUB" > ~/.ssh/adopcion_oracle.pub
       - run: npm ci --no-audit --no-fund
-      - name: Pedir el servidor (un intento)
+      - name: Pedir el servidor durante 50 minutos
         env:
-          UNA_VEZ: '1'
+          DURACION_MINUTOS: '50'
+          ESPERA_SEGUNDOS: '120'
         run: node reintentar.mjs
       - name: Resultado
         if: always()
@@ -49,4 +51,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if grep -q LISTO ESTADO.txt 2>/dev/null; then gh workflow disable reintento.yml --repo "$GITHUB_REPOSITORY"; fi
+          if grep -q LISTO ESTADO.txt 2>/dev/null; then
+            gh workflow disable reintento.yml --repo "$GITHUB_REPOSITORY"
+          else
+            gh workflow run reintento.yml --repo "$GITHUB_REPOSITORY" --ref main
+          fi
