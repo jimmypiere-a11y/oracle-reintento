@@ -150,7 +150,10 @@ async function main() {
         } catch (error) {
           const msg = String(error?.message ?? error);
           if (/capacity/i.test(msg)) continue;
-          if (error?.statusCode === 429) { log('Oracle pide ir más lento; espero 5 minutos.'); await sleep(300); continue; }
+          if (error?.statusCode === 429) {
+            if (process.env.UNA_VEZ === '1') { log('Oracle pide ir más lento; se reintenta en la próxima ejecución.'); return; }
+            log('Oracle pide ir más lento; espero 5 minutos.'); await sleep(300); continue;
+          }
           if (/LimitExceeded|limit/i.test(msg)) { log(`Límite de la cuenta: ${msg}`); continue; }
           log(`Error inesperado: ${msg}`);
         }
