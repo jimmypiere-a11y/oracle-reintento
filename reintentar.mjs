@@ -124,6 +124,31 @@ async function finish(instance) {
   log('El servidor existe pero aún no enciende; revisar en la consola de Oracle.');
 }
 
+const MICRO = 'VM.Standard.E2.1.Micro';
+let microDone = false;
+
+async function tryMicro(subnet, ad) {
+  if (microDone) return;
+  const list = (await compute.listInstances({ compartmentId: tenancy, displayName: `${NAME}-micro` })).items;
+  if (list.some((i) => !['TERMINATED', 'TERMINATING'].includes(i.lifecycleState))) { microDone = true; return; }
+  const image = (await compute.listImages({ compartmentId: tenancy, operatingSystem: 'Canonical Ubuntu', operatingSystemVersion: '24.04', shape: MICRO,
+    sortBy: core.requests.ListImagesRequest.SortBy.Timecreated, sortOrder: core.requests.ListImagesRequest.SortOrder.Desc })).items[0];
+  // 1 GB de memoria: se agregan 4 GB de memoria de intercambio en disco.
+  const microInit = cloudInit.replace('#!/bin/bash\n', '#!/bin/bash\nfallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo "/swapfile none swap sw 0 0" >> /etc/fstab\n');
+  try {
+    await compute.launchInstance({ launchInstanceDetails: {
+      compartmentId: tenancy, availabilityDomain: ad, displayName: `${NAME}-micro`, shape: MICRO,
+      sourceDetails: { sourceType: 'image', imageId: image.id, bootVolumeSizeInGBs: 50 },
+      createVnicDetails: { subnetId: subnet.id, assignPublicIp: true },
+      metadata: { ssh_authorized_keys: sshKey, user_data: Buffer.from(microInit).toString('base64') },
+    } });
+    microDone = true;
+    log('¡Conseguida la máquina pequeña (provisoria)! Sigo buscando la grande.');
+  } catch (error) {
+    if (!/capacity/i.test(String(error?.message))) log(`Máquina pequeña: ${error?.message ?? error}`);
+  }
+}
+
 async function main() {
   const found = await existing();
   if (found) return finish(found);
@@ -161,6 +186,8 @@ async function main() {
         }
       }
     }
+    // Mientras no aparezca la grande, también se pide la máquina gratis pequeña (AMD, 1 GB) como servidor provisorio.
+    if (attempt % 3 === 0) await tryMicro(subnet, domains[0]);
     // En GitHub Actions (UNA_VEZ=1) cada ejecución hace un solo intento; el horario lo repite.
     if (process.env.UNA_VEZ === '1') { log('Sin capacidad en este intento.'); return; }
     if (Date.now() > DEADLINE) { log(`Fin de esta ejecución tras ${attempt} intentos; sigue la próxima.`); return; }
