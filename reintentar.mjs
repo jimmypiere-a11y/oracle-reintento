@@ -187,7 +187,7 @@ async function main() {
       }
     }
     // Mientras no aparezca la grande, también se pide la máquina gratis pequeña (AMD, 1 GB) como servidor provisorio.
-    if (attempt % 3 === 0) await tryMicro(subnet, domains[0]);
+    if (attempt % 3 === 0) { await sleep(30); await tryMicro(subnet, domains[0]); }
     // En GitHub Actions (UNA_VEZ=1) cada ejecución hace un solo intento; el horario lo repite.
     if (process.env.UNA_VEZ === '1') { log('Sin capacidad en este intento.'); return; }
     if (Date.now() > DEADLINE) { log(`Fin de esta ejecución tras ${attempt} intentos; sigue la próxima.`); return; }
